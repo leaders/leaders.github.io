@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>云深处</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #e9e6df;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: #10141a; overflow: hidden; }
+      #scene { display: block; width: 100vw; height: 100vh; }
+
+      #hud {
+        position: fixed;
+        left: 16px;
+        bottom: 16px;
+        width: min(330px, calc(100vw - 32px));
+        padding: 11px 13px 10px;
+        background: rgba(14, 18, 24, 0.72);
+        border: 1px solid rgba(233, 230, 223, 0.12);
+        border-radius: 10px;
+        backdrop-filter: blur(8px);
+        font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, "PingFang SC", monospace;
+        color: var(--ink);
+        user-select: none;
+        transition: opacity 0.2s ease, transform 0.2s ease;
+      }
+      /* visibility 不走过渡：无头截图里 opacity 过渡会卡住，面板会"假显" */
+      #hud.hidden { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(12px); }
+
+      .row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+      .row + .row { margin-top: 8px; }
+
+      #clock { font-size: 15px; letter-spacing: 0.04em; min-width: 46px; }
+      #tod { opacity: 0.7; min-width: 1.4em; }
+
+      #time {
+        flex: 1;
+        appearance: none;
+        height: 2px;
+        background: rgba(233, 230, 223, 0.25);
+        border-radius: 1px;
+        outline: none;
+        cursor: pointer;
+      }
+      #time::-webkit-slider-thumb {
+        appearance: none;
+        width: 11px; height: 11px;
+        border-radius: 50%;
+        background: var(--ink);
+        border: none;
+      }
+      #time::-moz-range-thumb {
+        width: 11px; height: 11px;
+        border-radius: 50%;
+        background: var(--ink);
+        border: none;
+      }
+
+      .pill {
+        padding: 3px 8px;
+        border-radius: 999px;
+        border: 1px solid rgba(233, 230, 223, 0.18);
+        background: transparent;
+        color: var(--ink);
+        font: inherit;
+        opacity: 0.6;
+        cursor: pointer;
+      }
+      .pill[data-active="true"] { opacity: 1; background: rgba(233, 230, 223, 0.14); }
+      #now { opacity: 0.7; }
+
+      .small { opacity: 0.55; }
+
+      .meter {
+        flex: 1;
+        height: 2px;
+        background: rgba(233, 230, 223, 0.14);
+        border-radius: 1px;
+        overflow: hidden;
+      }
+      #meter {
+        display: block;
+        height: 2px;
+        width: 0%;
+        background: rgba(233, 230, 223, 0.55);
+        transition: width 0.12s linear;
+      }
+
+      #boot {
+        position: fixed; inset: 0;
+        display: grid; place-items: center;
+        background: #10141a;
+        color: rgba(233, 230, 223, 0.6);
+        font: 13px/1.6 ui-monospace, Menlo, monospace;
+        transition: opacity 0.6s ease;
+        pointer-events: none;
+      }
+      #boot.done { display: none; }
+
+      #veil {
+        position: fixed; inset: 0;
+        background: #0B0E12;
+        opacity: 1;
+        pointer-events: none;
+      }
+
+      #hint {
+        position: fixed;
+        left: 50%;
+        bottom: 26px;
+        transform: translateX(-50%);
+        font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, "PingFang SC", monospace;
+        letter-spacing: 0.16em;
+        color: rgba(233, 230, 223, 0.42);
+        opacity: 0;
+        transition: opacity 0.4s ease;
+        pointer-events: none;
+        user-select: none;
+      }
+      #hint[data-on="true"] { opacity: 1; }
+
+      #practice {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 8px;
+        font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, "PingFang SC", monospace;
+        color: var(--ink);
+        user-select: none;
+      }
+      #practice[data-on="false"] { display: none; }
+
+      #practice-menu {
+        display: none;
+        padding: 11px 13px 12px;
+        background: rgba(14, 18, 24, 0.72);
+        border: 1px solid rgba(233, 230, 223, 0.12);
+        border-radius: 10px;
+        backdrop-filter: blur(8px);
+        min-width: 240px;
+      }
+      #practice-menu[data-on="true"] { display: block; }
+      #practice-menu .row { margin-top: 8px; }
+      #practice-menu .row:first-child { margin-top: 0; }
+      #practice-menu .label { opacity: 0.5; min-width: 2.6em; }
+
+      #breath {
+        position: fixed;
+        right: 44px;
+        bottom: 46px;
+        display: none;
+        text-align: center;
+        font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, "PingFang SC", monospace;
+        color: var(--ink);
+        user-select: none;
+      }
+      #breath[data-on="true"] { display: block; }
+      #breath-ring {
+        width: 124px;
+        height: 124px;
+        border-radius: 50%;
+        border: 1px solid rgba(233, 230, 223, 0.55);
+        box-shadow: 0 0 44px rgba(233, 230, 223, 0.16), inset 0 0 26px rgba(233, 230, 223, 0.08);
+        display: grid;
+        place-items: center;
+        will-change: transform, opacity;
+        opacity: 0.4;
+      }
+      #breath-word {
+        font-size: 15px;
+        letter-spacing: 0.34em;
+        text-indent: 0.34em;
+        opacity: 0.92;
+      }
+      #breath-left {
+        margin-top: 10px;
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        opacity: 0.42;
+      }
+      #practice-stop {
+        margin-top: 12px;
+        opacity: 0.55;
+      }
+    </style>
+    <script type="module" crossorigin src="./assets/index-Dg_UBVgv.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/BufferGeometryUtils-DEQXzPk3.js">
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <div id="hud">
+      <div class="row">
+        <span id="clock">--:--</span>
+        <span id="tod">--</span>
+        <input id="time" type="range" min="0" max="1439" step="1" value="600" />
+      </div>
+      <div class="row">
+        <button class="pill" data-scene="eaves" data-active="true">檐下</button>
+        <button class="pill" data-scene="creek">溪畔</button>
+        <button class="pill" data-scene="ridge">山巅</button>
+        <button class="pill" data-scene="bamboo">竹径</button>
+      </div>
+      <div class="row">
+        <button class="pill" data-weather="clear" data-active="true">晴</button>
+        <button class="pill" data-weather="mist">雾</button>
+        <button class="pill" data-weather="rain">雨</button>
+        <button class="pill" data-weather="snow">雪</button>
+        <button class="pill" id="now">此刻</button>
+      </div>
+      <div class="row">
+        <span id="offsetLabel">时差 +0:00</span>
+        <input id="offset" type="range" min="-12" max="12" step="0.25" value="0" />
+      </div>
+      <div class="row">
+        <button class="pill" data-view="enter" data-active="true">站位</button>
+        <button class="pill" data-view="seat">坐位</button>
+        <button class="pill" id="anchors">标记</button>
+        <button class="pill" id="sound" data-active="true">声</button>
+        <span class="meter"><i id="meter"></i></span>
+      </div>
+      <div class="row small">
+        <span id="stats">—</span>
+        <span style="margin-left: auto">F 全屏 · M 静音 · H 面板</span>
+      </div>
+    </div>
+
+    <div id="practice" data-on="true">
+      <div id="practice-menu" data-on="false">
+        <div class="row"><span class="label">类型</span><div id="kind-pills" class="row"></div></div>
+        <div class="row" id="pattern-row"><span class="label">节拍</span><div id="pattern-pills" class="row"></div></div>
+        <div class="row"><span class="label">时长</span><div id="duration-pills" class="row"></div></div>
+        <div class="row"><button class="pill" id="practice-go">开始</button></div>
+      </div>
+      <button class="pill" id="practice-open">练习</button>
+    </div>
+
+    <div id="breath" data-on="false">
+      <div id="breath-ring"><span id="breath-word">吸</span></div>
+      <div id="breath-left">03:00</div>
+      <button class="pill" id="practice-stop">结束</button>
+    </div>
+
+    <div id="boot">云深处 · 正在铺光</div>
+
+    <div id="veil"></div>
+    <div id="hint">入座中 · Esc 跳过</div>
+
+  </body>
+</html>
